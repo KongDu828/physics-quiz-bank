@@ -1,0 +1,247 @@
+{% extends "base.html" %}
+{% block title %}题目管理{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h4 class="mb-0">题目管理</h4>
+    <button class="btn btn-primary" data-bs-toggle="collapse" data-bs-target="#uploadForm">+ 上传新题目</button>
+</div>
+
+<div class="collapse mb-4" id="uploadForm">
+    <div class="card shadow-sm">
+        <div class="card-body">
+            <h5 class="card-title">上传题目</h5>
+            <form id="uploadFormEl" enctype="multipart/form-data">
+                <div class="mb-3">
+                    <label class="form-label">题目图片</label>
+                    <input type="file" name="image" class="form-control" accept="image/*" required>
+                    <div class="form-text">支持 JPG、PNG、BMP 等格式，上传后将自动压缩并转换为 WebP 格式</div>
+                </div>
+                <div class="row g-2 mb-3">
+                    <div class="col-md-4">
+                        <label class="form-label">物理分支</label>
+                        <select name="branch_id" class="form-select" id="uploadBranch" required>
+                            <option value="">-- 请选择 --</option>
+                            {% for b in branches %}
+                            <option value="{{ b.id }}">{{ b.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">难度等级</label>
+                        <select name="difficulty_id" class="form-select" required>
+                            <option value="">-- 请选择 --</option>
+                            {% for d in difficulties %}
+                            <option value="{{ d.id }}">{{ d.level }} - {{ d.description }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">知识点（可选）</label>
+                        <select name="knowledge_point_id" class="form-select" id="uploadKp" disabled>
+                            <option value="">-- 请先选择分支 --</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">备注（可选）</label>
+                    <input type="text" name="description" class="form-control" placeholder="题目简要描述">
+                </div>
+                <button type="submit" class="btn btn-success">上传</button>
+            </form>
+            <div id="uploadStatus" class="mt-2"></div>
+        </div>
+    </div>
+</div>
+
+<div class="card shadow-sm">
+    <div class="card-body">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle">
+                <thead class="table-light">
+                    <tr>
+                        <th style="width:80px">图片</th>
+                        <th>分支</th>
+                        <th>难度</th>
+                        <th>知识点</th>
+                        <th>备注</th>
+                        <th>上传时间</th>
+                        <th style="width:120px">操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for q in questions %}
+                    <tr>
+                        <td>
+                            <a href="/uploads/{{ q.image_filename }}" target="_blank">
+                                <img src="/uploads/{{ q.image_filename }}" alt="" style="width:60px;height:60px;object-fit:cover;border-radius:4px;" loading="lazy">
+                            </a>
+                        </td>
+                        <td><span class="badge bg-primary">{{ q.branch_name }}</span></td>
+                        <td>
+                            <span class="badge {% if q.difficulty_level == 'A' %}bg-danger{% elif q.difficulty_level == 'B' %}bg-warning text-dark{% else %}bg-success{% endif %}">
+                                {{ q.difficulty_level }} {{ q.difficulty_desc }}
+                            </span>
+                        </td>
+                        <td>{{ q.knowledge_point_name or '-' }}</td>
+                        <td class="small text-muted">{{ q.description or '-' }}</td>
+                        <td class="small">{{ q.created_at[:10] if q.created_at else '' }}</td>
+                        <td>
+                            <button class="btn btn-sm btn-outline-primary edit-btn" data-id="{{ q.id }}">编辑</button>
+                            <button class="btn btn-sm btn-outline-danger delete-btn" data-id="{{ q.id }}">删除</button>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="7" class="text-center text-muted py-4">暂无题目，请上传</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="editModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">编辑题目</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="editForm" enctype="multipart/form-data">
+                    <input type="hidden" name="qid" id="editQid">
+                    <div class="mb-3">
+                        <label class="form-label">当前图片</label>
+                        <div id="editImagePreview" class="mb-2"></div>
+                        <input type="file" name="image" class="form-control" accept="image/*">
+                        <div class="form-text">留空则不更换图片</div>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-4">
+                            <label class="form-label">分支</label>
+                            <select name="branch_id" class="form-select" id="editBranch">
+                                {% for b in branches %}
+                                <option value="{{ b.id }}">{{ b.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">难度</label>
+                            <select name="difficulty_id" class="form-select" id="editDifficulty">
+                                {% for d in difficulties %}
+                                <option value="{{ d.id }}">{{ d.level }} - {{ d.description }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">知识点</label>
+                            <select name="knowledge_point_id" class="form-select" id="editKp">
+                                <option value="">-- 无 --</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">备注</label>
+                        <input type="text" name="description" class="form-control" id="editDescription">
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-primary" id="saveEditBtn">保存</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const uploadForm = document.getElementById('uploadFormEl');
+const uploadStatus = document.getElementById('uploadStatus');
+const uploadBranch = document.getElementById('uploadBranch');
+const uploadKp = document.getElementById('uploadKp');
+
+uploadBranch.addEventListener('change', async () => {
+    const bid = uploadBranch.value;
+    uploadKp.innerHTML = '<option value="">-- 全部 --</option>';
+    uploadKp.disabled = !bid;
+    if (!bid) return;
+    const kps = await fetch('/api/knowledge-points/' + bid).then(r => r.json());
+    kps.forEach(kp => {
+        const opt = document.createElement('option');
+        opt.value = kp.id; opt.textContent = kp.name;
+        uploadKp.appendChild(opt);
+    });
+});
+
+uploadForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = uploadForm.querySelector('button[type="submit"]');
+    btn.disabled = true;
+    uploadStatus.innerHTML = '<div class="text-info">上传处理中...</div>';
+    const fd = new FormData(uploadForm);
+    const res = await fetch('/admin/questions/upload', { method: 'POST', body: fd });
+    const data = await res.json();
+    if (data.error) {
+        uploadStatus.innerHTML = '<div class="text-danger">' + data.error + '</div>';
+    } else {
+        uploadStatus.innerHTML = '<div class="text-success">上传成功！刷新页面查看</div>';
+        uploadForm.reset();
+        uploadKp.innerHTML = '<option value="">-- 请先选择分支 --</option>';
+        uploadKp.disabled = true;
+        setTimeout(() => location.reload(), 1000);
+    }
+    btn.disabled = false;
+});
+
+document.querySelectorAll('.delete-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+        if (!confirm('确定删除这道题目吗？')) return;
+        const res = await fetch('/admin/questions/' + btn.dataset.id + '/delete', { method: 'POST' });
+        const data = await res.json();
+        if (data.success) location.reload();
+    });
+});
+
+document.querySelectorAll('.edit-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+        const qid = btn.dataset.id;
+        const res = await fetch('/admin/questions/' + qid);
+        const q = await res.json();
+        if (q.error) { alert(q.error); return; }
+
+        document.getElementById('editQid').value = qid;
+        document.getElementById('editBranch').value = q.branch_id;
+        document.getElementById('editDifficulty').value = q.difficulty_id;
+        document.getElementById('editDescription').value = q.description || '';
+
+        const preview = document.getElementById('editImagePreview');
+        preview.innerHTML = '<img src="/uploads/' + q.image_filename + '" style="max-width:200px;border-radius:4px;">';
+
+        const kpSelect = document.getElementById('editKp');
+        kpSelect.innerHTML = '<option value="">-- 无 --</option>';
+        const kps = await fetch('/api/knowledge-points/' + q.branch_id).then(r => r.json());
+        kps.forEach(kp => {
+            const opt = document.createElement('option');
+            opt.value = kp.id; opt.textContent = kp.name;
+            if (kp.id == q.knowledge_point_id) opt.selected = true;
+            kpSelect.appendChild(opt);
+        });
+
+        new bootstrap.Modal(document.getElementById('editModal')).show();
+    });
+});
+
+document.getElementById('saveEditBtn').addEventListener('click', async () => {
+    const qid = document.getElementById('editQid').value;
+    const fd = new FormData(document.getElementById('editForm'));
+    const res = await fetch('/admin/questions/' + qid + '/edit', { method: 'POST', body: fd });
+    const data = await res.json();
+    if (data.success) location.reload();
+    else alert(data.error || '保存失败');
+});
+</script>
+{% endblock %}

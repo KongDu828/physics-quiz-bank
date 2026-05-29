@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}管理后台{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h4 class="mb-0">管理后台</h4>
+    <a href="{{ url_for('admin_logout') }}" class="btn btn-outline-danger btn-sm">退出登录</a>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-md-4">
+        <div class="card text-bg-primary shadow-sm">
+            <div class="card-body text-center py-4">
+                <h2 class="mb-0">{{ question_count }}</h2>
+                <div>题目总数</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card text-bg-success shadow-sm">
+            <div class="card-body text-center py-4">
+                <h2 class="mb-0">{{ branch_count }}</h2>
+                <div>物理分支</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card text-bg-info shadow-sm">
+            <div class="card-body text-center py-4">
+                <h2 class="mb-0">{{ kp_count }}</h2>
+                <div>知识点</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="list-group shadow-sm">
+    <a href="{{ url_for('admin_questions') }}" class="list-group-item list-group-item-action d-flex align-items-center py-3">
+        <span class="fs-4 me-3">📝</span>
+        <div><strong>题目管理</strong><br><small class="text-muted">上传、编辑、删除题目</small></div>
+    </a>
+    <a href="{{ url_for('admin_branches') }}" class="list-group-item list-group-item-action d-flex align-items-center py-3">
+        <span class="fs-4 me-3">📂</span>
+        <div><strong>分支管理</strong><br><small class="text-muted">添加或删除物理分支</small></div>
+    </a>
+    <a href="{{ url_for('admin_knowledge_points') }}" class="list-group-item list-group-item-action d-flex align-items-center py-3">
+        <span class="fs-4 me-3">📌</span>
+        <div><strong>知识点管理</strong><br><small class="text-muted">添加或删除知识点分类</small></div>
+    </a>
+</div>
+{% endblock %}

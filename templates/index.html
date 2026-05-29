@@ -1,0 +1,153 @@
+{% extends "base.html" %}
+{% block title %}浏览题库{% endblock %}
+
+{% block content %}
+<div class="card shadow-sm mb-4">
+    <div class="card-body">
+        <h5 class="card-title mb-3">筛选题目</h5>
+        <div class="row g-2 align-items-end" id="filterForm">
+            <div class="col-md-3">
+                <label class="form-label small text-muted">物理分支</label>
+                <select id="branchSelect" class="form-select">
+                    <option value="">-- 全部 --</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small text-muted">难度等级</label>
+                <select id="difficultySelect" class="form-select">
+                    <option value="">-- 全部 --</option>
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label small text-muted">知识点</label>
+                <select id="knowledgePointSelect" class="form-select" disabled>
+                    <option value="">-- 请先选择分支 --</option>
+                </select>
+            </div>
+            <div class="col-md-2 d-grid">
+                <button id="resetFilterBtn" class="btn btn-outline-secondary">重置</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="questionGrid" class="row g-3">
+    <div class="col-12 text-center py-5">
+        <div class="text-muted">
+            <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" fill="currentColor" class="mb-2" viewBox="0 0 16 16">
+                <path d="M8 4a.5.5 0 0 1 .5.5v3h3a.5.5 0 0 1 0 1h-3v3a.5.5 0 0 1-1 0v-3h-3a.5.5 0 0 1 0-1h3v-3A.5.5 0 0 1 8 4z"/>
+            </svg>
+            <p class="fs-5">选择筛选条件查看题目</p>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const BRANCH_SELECT = document.getElementById('branchSelect');
+const DIFFICULTY_SELECT = document.getElementById('difficultySelect');
+const KP_SELECT = document.getElementById('knowledgePointSelect');
+const RESET_BTN = document.getElementById('resetFilterBtn');
+const GRID = document.getElementById('questionGrid');
+
+let branches = [];
+let difficulties = [];
+let knowledgePoints = [];
+
+async function fetchJSON(url) {
+    const res = await fetch(url);
+    return res.json();
+}
+
+async function init() {
+    [branches, difficulties] = await Promise.all([
+        fetchJSON('/api/branches'),
+        fetchJSON('/api/difficulties')
+    ]);
+
+    branches.forEach(b => {
+        const opt = document.createElement('option');
+        opt.value = b.id; opt.textContent = b.name;
+        BRANCH_SELECT.appendChild(opt);
+    });
+
+    difficulties.forEach(d => {
+        const opt = document.createElement('option');
+        opt.value = d.id;
+        opt.textContent = d.level + ' - ' + d.description;
+        DIFFICULTY_SELECT.appendChild(opt);
+    });
+
+    loadQuestions();
+}
+
+async function loadKP(branchId) {
+    KP_SELECT.innerHTML = '<option value="">-- 全部 --</option>';
+    KP_SELECT.disabled = !branchId;
+    if (!branchId) return;
+    knowledgePoints = await fetchJSON('/api/knowledge-points/' + branchId);
+    knowledgePoints.forEach(kp => {
+        const opt = document.createElement('option');
+        opt.value = kp.id; opt.textContent = kp.name;
+        KP_SELECT.appendChild(opt);
+    });
+}
+
+async function loadQuestions() {
+    const params = new URLSearchParams();
+    const b = BRANCH_SELECT.value; if (b) params.set('branch_id', b);
+    const d = DIFFICULTY_SELECT.value; if (d) params.set('difficulty_id', d);
+    const kp = KP_SELECT.value; if (kp) params.set('knowledge_point_id', kp);
+
+    const questions = await fetchJSON('/api/questions?' + params.toString());
+    renderQuestions(questions);
+}
+
+function renderQuestions(questions) {
+    if (!questions.length) {
+        GRID.innerHTML = '<div class="col-12 text-center py-5"><p class="text-muted fs-5">暂无匹配题目</p></div>';
+        return;
+    }
+    GRID.innerHTML = questions.map(q => {
+        const tags = [
+            '<span class="badge bg-primary me-1">' + escHtml(q.branch_name) + '</span>',
+            '<span class="badge ' + (q.difficulty_level === 'A' ? 'bg-danger' : q.difficulty_level === 'B' ? 'bg-warning text-dark' : 'bg-success') + ' me-1">' + q.difficulty_level + ' ' + escHtml(q.difficulty_desc) + '</span>',
+            q.knowledge_point_name ? '<span class="badge bg-info text-dark">' + escHtml(q.knowledge_point_name) + '</span>' : ''
+        ].join('');
+        return '<div class="col-sm-6 col-md-4 col-lg-3">' +
+            '<div class="card shadow-sm h-100 question-card">' +
+            '<a href="/uploads/' + q.image_filename + '" target="_blank">' +
+            '<img src="/uploads/' + q.image_filename + '" class="card-img-top" alt="题目图片" loading="lazy">' +
+            '</a>' +
+            '<div class="card-body">' +
+            '<div class="mb-2">' + tags + '</div>' +
+            (q.description ? '<p class="card-text small text-muted mb-0">' + escHtml(q.description) + '</p>' : '') +
+            '</div></div></div>';
+    }).join('');
+}
+
+function escHtml(s) {
+    if (!s) return '';
+    const d = document.createElement('div');
+    d.textContent = s;
+    return d.innerHTML;
+}
+
+BRANCH_SELECT.addEventListener('change', async () => {
+    await loadKP(BRANCH_SELECT.value);
+    loadQuestions();
+});
+DIFFICULTY_SELECT.addEventListener('change', loadQuestions);
+KP_SELECT.addEventListener('change', loadQuestions);
+RESET_BTN.addEventListener('click', () => {
+    BRANCH_SELECT.value = '';
+    DIFFICULTY_SELECT.value = '';
+    KP_SELECT.innerHTML = '<option value="">-- 请先选择分支 --</option>';
+    KP_SELECT.disabled = true;
+    loadQuestions();
+});
+
+init();
+</script>
+{% endblock %}
