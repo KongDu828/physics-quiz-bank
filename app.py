@@ -102,7 +102,32 @@ def dictify(row):
 
 # ─── Image processing ───────────────────────────────────────────
 
+# Prevent decompression bombs (max 50 million pixels)
+Image.MAX_IMAGE_PIXELS = 50_000_000
+
+ALLOWED_MAGIC_BYTES = {
+    b'\xff\xd8\xff': 'jpeg',
+    b'\x89PNG\r\n\x1a\n': 'png',
+    b'GIF87a': 'gif',
+    b'GIF89a': 'gif',
+    b'RIFF': 'webp',  # WEBP starts with RIFF
+    b'BM': 'bmp',
+}
+
+
+def is_valid_image(file):
+    header = file.read(16)
+    file.seek(0)
+    for magic, name in ALLOWED_MAGIC_BYTES.items():
+        if header.startswith(magic):
+            return True
+    return False
+
+
 def process_image(file, prefix='img'):
+    if not is_valid_image(file):
+        raise ValueError('不支持的文件格式，请上传图片文件')
+
     img = Image.open(file)
     if img.mode in ('RGBA', 'P'):
         img = img.convert('RGB')
@@ -294,7 +319,19 @@ def admin_upload():
     qid = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
 
     image.seek(0)
-    filename = process_image(image, prefix=f"q{qid}")
+    try:
+        filename = process_image(image, prefix=f"q{qid}")
+    except ValueError as e:
+        conn.execute("DELETE FROM questions WHERE id = ?", (qid,))
+        conn.commit()
+        conn.close()
+        return jsonify({'error': str(e)}), 400
+    except Exception as e:
+        conn.execute("DELETE FROM questions WHERE id = ?", (qid,))
+        conn.commit()
+        conn.close()
+        return jsonify({'error': f'图片处理失败: {str(e)}'}), 500
+
     conn.execute(
         "UPDATE questions SET image_filename = ? WHERE id = ?",
         (filename, qid)
@@ -336,7 +373,14 @@ def admin_edit_question(qid):
         if os.path.exists(old_path):
             os.remove(old_path)
         image.seek(0)
-        filename = process_image(image, prefix=f"q{qid}")
+        try:
+            filename = process_image(image, prefix=f"q{qid}")
+        except ValueError as e:
+            conn.close()
+            return jsonify({'error': str(e)}), 400
+        except Exception as e:
+            conn.close()
+            return jsonify({'error': f'图片处理失败: {str(e)}'}), 500
         conn.execute(
             "UPDATE questions SET image_filename = ?, original_filename = ?, branch_id = ?, "
             "difficulty_id = ?, knowledge_point_id = ?, description = ? WHERE id = ?",
@@ -404,6 +448,17 @@ def admin_add_branch():
 @admin_required
 def admin_delete_branch(bid):
     conn = get_db()
+    q_count = conn.execute(
+        "SELECT COUNT(*) FROM questions WHERE branch_id = ?", (bid,)
+    ).fetchone()[0]
+    kp_count = conn.execute(
+        "SELECT COUNT(*) FROM knowledge_points WHERE branch_id = ?", (bid,)
+    ).fetchone()[0]
+    if q_count > 0 or kp_count > 0:
+        conn.close()
+        return jsonify({
+            'error': f'该分支下有 {q_count} 道题目和 {kp_count} 个知识点，请先移动或删除它们再删除分支'
+        }), 400
     conn.execute("DELETE FROM branches WHERE id = ?", (bid,))
     conn.commit()
     conn.close()
