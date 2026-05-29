@@ -524,11 +524,31 @@ init_db()
 # ─── Entry point (local development) ───────────────────────────
 
 if __name__ == '__main__':
+    is_lan = '--lan' in sys.argv
+    is_dev = '--dev' in sys.argv
+    is_tunnel = '--tunnel' in sys.argv
+
+    if is_dev:
+        print("⚠️  开发调试模式 — 请勿通过 cpolar/ngrok 等隧道暴露")
+        debug_mode = True
+    elif is_tunnel:
+        print("🔒  隧道模式 — Debug 已关闭，适合 cpolar 公网暴露")
+        debug_mode = False
+    elif is_lan:
+        print("🔒  局域网模式 — Debug 已关闭")
+        debug_mode = False
+    else:
+        debug_mode = False
+
+    host = '0.0.0.0' if is_lan else '127.0.0.1'
+    port = 5000
+
     print("=" * 50)
     print("物理题库系统已启动!")
-    print(f"访问地址: http://localhost:5000")
-    print(f"管理员后台: http://localhost:5000/admin/login")
+    print(f"访问地址: http://localhost:{port}")
+    print(f"管理员后台: http://localhost:{port}/admin/login")
     print(f"管理员密码: {ADMIN_PASSWORD}")
+    print(f"Debug模式: {'开启 ⚠️' if debug_mode else '关闭 ✅'}")
     print("=" * 50)
-    is_lan = '--lan' in sys.argv
-    app.run(debug=not is_lan, host='0.0.0.0' if is_lan else '127.0.0.1', port=5000)
+
+    app.run(debug=debug_mode, host=host, port=port)
